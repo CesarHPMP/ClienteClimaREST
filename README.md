@@ -246,34 +246,33 @@ GET https://api.openweathermap.org/data/2.5/weather?lat=-8.0539&lon=-34.8811&uni
 Accept: application/json
 ```
 
-**Exemplo de representação (resposta `200 OK`).** Exemplo da documentação oficial (cidade de Zocca, Itália), com as temperaturas convertidas para `units=metric` e a descrição em `lang=pt_br`:
+**Exemplo de representação (resposta real `200 OK` para Recife, em 2026-12-04):**
 
 ```json
 {
-  "coord": { "lon": 10.99, "lat": 44.34 },
+  "coord": { "lon": -34.8771, "lat": -8.0467 },
   "weather": [
-    { "id": 501, "main": "Rain", "description": "chuva moderada", "icon": "10d" }
+    { "id": 802, "main": "Clouds", "description": "nuvens dispersas", "icon": "03n" }
   ],
   "base": "stations",
   "main": {
-    "temp": 25.33,
-    "feels_like": 25.59,
-    "temp_min": 24.41,
-    "temp_max": 26.9,
+    "temp": 29.03,
+    "feels_like": 33.57,
+    "temp_min": 29.03,
+    "temp_max": 29.03,
     "pressure": 1015,
-    "humidity": 64,
+    "humidity": 74,
     "sea_level": 1015,
-    "grnd_level": 933
+    "grnd_level": 1012
   },
   "visibility": 10000,
-  "wind": { "speed": 0.62, "deg": 349, "gust": 1.18 },
-  "rain": { "1h": 3.16 },
-  "clouds": { "all": 100 },
-  "dt": 1661870592,
-  "sys": { "type": 2, "id": 2075663, "country": "IT", "sunrise": 1661834187, "sunset": 1661882248 },
-  "timezone": 7200,
-  "id": 3163858,
-  "name": "Zocca",
+  "wind": { "speed": 4.63, "deg": 120 },
+  "clouds": { "all": 40 },
+  "dt": 1796421851,
+  "sys": { "type": 1, "id": 8426, "country": "BR", "sunrise": 1796370779, "sunset": 1796416005 },
+  "timezone": -10800,
+  "id": 3390760,
+  "name": "Recife",
   "cod": 200
 }
 ```
@@ -347,7 +346,7 @@ Sem NetBeans, com Maven instalado: `mvn package` e depois `java -jar target/Clie
 | 6 | Abrir a aba **Requisições HTTP** | Aparecem as URLs e os JSONs das chamadas `/v1/forecast` e `/v1/air-quality`. |
 | 7a | Sem chave no campo **Chave OpenWeatherMap**, clicar em **Consultar clima** | A linha da OpenWeatherMap mostra "informe a chave da API para comparar". Os dados da Open-Meteo aparecem normalmente. |
 | 7b | Digitar uma chave inválida (por exemplo "abc") e consultar | A linha da OpenWeatherMap mostra "HTTP 401: Invalid API key...". |
-| 7c | Digitar a chave válida e consultar | A linha mostra, por exemplo, "OpenWeatherMap (Recife): 27.5 °C, Nuvens dispersas, sensação ..., umidade ..., vento ... km/h, pressão ... hPa". Na aba **Requisições HTTP** aparece a URL com `appid=****` e o JSON da resposta. |
+| 7c | Digitar a chave válida e consultar | A linha mostra, por exemplo, "OpenWeatherMap (Recife): 29.0 °C, Nuvens dispersas, sensação 33.6 °C, umidade 74%, vento 16.7 km/h, pressão 1015 hPa". Na aba **Requisições HTTP** aparece a URL com `appid=****` e o JSON da resposta. |
 | 8 | Buscar um nome inexistente (por exemplo "xyzxyzxyz") | A lista fica vazia e o status mostra "0 cidade(s) encontrada(s)". |
 | 9 | Desligar a internet e buscar | Uma janela de erro mostra a falha de conexão e a aplicação continua funcionando. |
 
@@ -379,7 +378,12 @@ GET https://api.openweathermap.org/data/2.5/weather -> São Paulo
   (pulada: defina a variável OWM_API_KEY ou use -Dowm.key=CHAVE)
 ```
 
-Com a chave: `java -Dowm.key=SUA_CHAVE -jar dist/ClienteClimaREST.jar --cli São Paulo`. A última linha passa a mostrar os dados da OpenWeatherMap.
+Com a chave (`java -Dowm.key=SUA_CHAVE -jar dist/ClienteClimaREST.jar --cli Recife`), a última parte passa a mostrar os dados da OpenWeatherMap. Saída real:
+
+```
+GET https://api.openweathermap.org/data/2.5/weather -> Recife
+  OpenWeatherMap (Recife): 29.0 °C, Nuvens dispersas, sensação 33.6 °C, umidade 74%, vento 16.7 km/h, pressão 1015 hPa
+```
 
 ### 4.5 Conferir a API direto (opcional)
 
