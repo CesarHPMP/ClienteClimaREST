@@ -223,7 +223,7 @@ java -jar dist/ClienteClimaREST.jar
 
 ### 4.2 Abrir e executar no NetBeans
 
-1. Clone o repositório: `git clone <URL-do-repositório>`. Pelo NetBeans: *Team → Git → Clone*.
+1. Clone o repositório: `git clone https://github.com/CesarHPMP/ClienteClimaREST.git`. Pelo NetBeans: *Team → Git → Clone*.
 2. *File → Open Project* e selecione a pasta `ClienteClimaREST`. O NetBeans reconhece o `pom.xml` como projeto Maven.
 3. *Run → Run Project* (F6). A classe principal `br.sd.clima.ClimaApp` já está configurada.
 4. *Run → Clean and Build Project* (Shift+F11) gera `target/ClienteClimaREST-1.0.jar`, que é executável com `java -jar target/ClienteClimaREST-1.0.jar`.
