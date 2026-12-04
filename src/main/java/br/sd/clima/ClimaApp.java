@@ -4,6 +4,7 @@ import br.sd.clima.OpenMeteoClient.Cidade;
 import br.sd.clima.OpenMeteoClient.DiaPrevisao;
 import br.sd.clima.OpenMeteoClient.Previsao;
 import br.sd.clima.OpenMeteoClient.QualidadeAr;
+import br.sd.clima.OpenWeatherMapClient.ClimaOwm;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -21,10 +22,13 @@ import java.util.Locale;
  * Uso:
  *   java -jar ClienteClimaREST-1.0.jar             (interface gráfica)
  *   java -jar ClienteClimaREST-1.0.jar --cli Recife (modo texto)
+ *
+ * Chave da OpenWeatherMap: campo na tela, -Dowm.key=CHAVE ou variável OWM_API_KEY.
  */
 public class ClimaApp extends JFrame {
 
     private final OpenMeteoClient api = new OpenMeteoClient();
+    private final OpenWeatherMapClient owm = new OpenWeatherMapClient();
 
     private final JTextField campoBusca = new JTextField("Recife", 20);
     private final JButton botaoBuscar = new JButton("Buscar cidade");
@@ -32,11 +36,13 @@ public class ClimaApp extends JFrame {
     private final JList<Cidade> listaCidades = new JList<>(modeloCidades);
     private final JSpinner spinDias = new JSpinner(new SpinnerNumberModel(7, 1, 16, 1));
     private final JButton botaoPrevisao = new JButton("Consultar clima");
+    private final JPasswordField campoChave = new JPasswordField(OpenWeatherMapClient.chaveConfigurada(), 18);
 
     private final JLabel lblCidade = new JLabel("Selecione uma cidade");
     private final JLabel lblTemp = new JLabel("--");
     private final JLabel lblDetalhes = new JLabel(" ");
     private final JLabel lblAr = new JLabel(" ");
+    private final JLabel lblOwm = new JLabel(" ");
     private final DefaultTableModel modeloTabela = new DefaultTableModel(
             new Object[]{"Data", "Condição", "Mín (°C)", "Máx (°C)", "Chuva (mm)", "Prob. chuva (%)"}, 0) {
         @Override
@@ -46,7 +52,7 @@ public class ClimaApp extends JFrame {
     private final JLabel status = new JLabel("Pronto.");
 
     public ClimaApp() {
-        super("Cliente REST - Open-Meteo (Clima)");
+        super("Cliente REST - Open-Meteo + OpenWeatherMap (Clima)");
         setDefaultCloseOperation(EXIT_ON_CLOSE);
         setSize(1000, 680);
         setLocationRelativeTo(null);
@@ -60,10 +66,17 @@ public class ClimaApp extends JFrame {
         topoBusca.add(botaoBuscar, BorderLayout.EAST);
 
         listaCidades.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        JPanel rodapeBusca = new JPanel(new FlowLayout(FlowLayout.LEFT));
-        rodapeBusca.add(new JLabel("Dias de previsão:"));
-        rodapeBusca.add(spinDias);
-        rodapeBusca.add(botaoPrevisao);
+        JPanel linhaPrevisao = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        linhaPrevisao.add(new JLabel("Dias de previsão:"));
+        linhaPrevisao.add(spinDias);
+        linhaPrevisao.add(botaoPrevisao);
+        JPanel linhaChave = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        linhaChave.add(new JLabel("Chave OpenWeatherMap:"));
+        linhaChave.add(campoChave);
+        campoChave.setToolTipText("API key da OpenWeatherMap (enviada no parâmetro appid)");
+        JPanel rodapeBusca = new JPanel(new GridLayout(0, 1));
+        rodapeBusca.add(linhaChave);
+        rodapeBusca.add(linhaPrevisao);
 
         JPanel esquerda = new JPanel(new BorderLayout(5, 5));
         esquerda.setBorder(new TitledBorder("1. GET /v1/search (Geocoding)"));
@@ -76,11 +89,12 @@ public class ClimaApp extends JFrame {
         lblCidade.setFont(lblCidade.getFont().deriveFont(Font.BOLD, 18f));
         lblTemp.setFont(lblTemp.getFont().deriveFont(Font.BOLD, 34f));
         JPanel atual = new JPanel(new GridLayout(0, 1, 2, 2));
-        atual.setBorder(new TitledBorder("2. GET /v1/forecast (atual)  +  3. GET /v1/air-quality"));
+        atual.setBorder(new TitledBorder("2. GET /v1/forecast  +  3. GET /v1/air-quality  +  4. GET OpenWeatherMap /data/2.5/weather"));
         atual.add(lblCidade);
         atual.add(lblTemp);
         atual.add(lblDetalhes);
         atual.add(lblAr);
+        atual.add(lblOwm);
 
         JTable tabela = new JTable(modeloTabela);
         tabela.setRowHeight(22);
@@ -145,21 +159,42 @@ public class ClimaApp extends JFrame {
             return;
         }
         int dias = (Integer) spinDias.getValue();
+        String chave = new String(campoChave.getPassword()).trim();
         executar("Consultando clima de " + c.nome() + "...", () -> {
             Previsao p = api.previsao(c.latitude(), c.longitude(), dias);
-            String log = registro("GET Forecast");
+            String log = registro("GET Open-Meteo Forecast");
             QualidadeAr ar = null;
             String logAr;
             try {
                 ar = api.qualidadeAr(c.latitude(), c.longitude());
-                logAr = registro("GET Air Quality");
+                logAr = registro("GET Open-Meteo Air Quality");
             } catch (Exception ex) {
-                logAr = "GET Air Quality falhou: " + ex.getMessage() + "\n";
+                logAr = "GET Open-Meteo Air Quality falhou: " + ex.getMessage() + "\n";
+            }
+            ClimaOwm co = null;
+            String textoOwm;
+            String logOwm;
+            if (chave.isEmpty()) {
+                textoOwm = "OpenWeatherMap: informe a chave da API para comparar.";
+                logOwm = "=== GET OpenWeatherMap ===\nNão executada: chave da API não informada.\n";
+            } else {
+                try {
+                    co = owm.climaAtual(c.latitude(), c.longitude(), chave);
+                    textoOwm = null;
+                } catch (Exception ex) {
+                    textoOwm = "OpenWeatherMap: " + ex.getMessage();
+                }
+                logOwm = owm.getUltimaUrl() == null
+                        ? "=== GET OpenWeatherMap ===\nFalhou: " + textoOwm + "\n"
+                        : registro("GET OpenWeatherMap Current Weather", owm.getUltimaUrl(), owm.getUltimaResposta());
             }
             final QualidadeAr arFinal = ar;
-            final String logs = log + "\n" + logAr;
+            final ClimaOwm owmFinal = co;
+            final String erroOwm = textoOwm;
+            final String logs = log + "\n" + logAr + "\n" + logOwm;
             SwingUtilities.invokeLater(() -> {
                 mostrar(c, p, arFinal);
+                lblOwm.setText(owmFinal == null ? erroOwm : textoOwm(owmFinal));
                 areaLog.setText(logs);
                 status.setText("Dados atualizados em " + p.atual().horario().replace('T', ' ')
                         + " (horário local).");
@@ -193,8 +228,18 @@ public class ClimaApp extends JFrame {
     }
 
     private String registro(String titulo) {
-        return "=== " + titulo + " ===\nURL: " + api.getUltimaUrl()
-                + "\n\nResposta (JSON):\n" + Json.formatar(api.getUltimaResposta()) + "\n";
+        return registro(titulo, api.getUltimaUrl(), api.getUltimaResposta());
+    }
+
+    private static String registro(String titulo, String url, String resposta) {
+        return "=== " + titulo + " ===\nURL: " + url
+                + "\n\nResposta (JSON):\n" + Json.formatar(resposta) + "\n";
+    }
+
+    private static String textoOwm(ClimaOwm o) {
+        return String.format(Locale.US,
+                "OpenWeatherMap (%s): %.1f °C, %s, sensação %.1f °C, umidade %.0f%%, vento %.1f km/h, pressão %.0f hPa",
+                o.local(), o.temperatura(), o.descricao(), o.sensacao(), o.umidade(), o.ventoMs() * 3.6, o.pressao());
     }
 
     private interface Tarefa { void run() throws Exception; }
@@ -255,6 +300,19 @@ public class ClimaApp extends JFrame {
         QualidadeAr ar = api.qualidadeAr(c.latitude(), c.longitude());
         System.out.printf(Locale.US, "  EAQI %.0f (%s), PM10 %.1f, PM2.5 %.1f%n",
                 ar.indiceEuropeu(), OpenMeteoClient.classificarAr(ar.indiceEuropeu()), ar.pm10(), ar.pm25());
+
+        String chave = OpenWeatherMapClient.chaveConfigurada();
+        System.out.println("\nGET " + OpenWeatherMapClient.URL_CLIMA_ATUAL + " -> " + c.nome());
+        if (chave.isEmpty()) {
+            System.out.println("  (pulada: defina a variável OWM_API_KEY ou use -Dowm.key=CHAVE)");
+        } else {
+            OpenWeatherMapClient owm = new OpenWeatherMapClient();
+            try {
+                System.out.println("  " + textoOwm(owm.climaAtual(c.latitude(), c.longitude(), chave)));
+            } catch (Exception ex) {
+                System.out.println("  Erro: " + ex.getMessage());
+            }
+        }
     }
 
     public static void main(String[] args) throws Exception {

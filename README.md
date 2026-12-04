@@ -1,18 +1,24 @@
-# Cliente REST: Open-Meteo (clima)
+# Cliente REST: Open-Meteo + OpenWeatherMap (clima)
 
-Trabalho de Sistemas Distribuídos: aplicação cliente **desktop (Java Swing)** que consome a API REST pública **Open-Meteo** (https://open-meteo.com) com requisições **HTTP GET**.
+Trabalho de Sistemas Distribuídos: aplicação cliente **desktop (Java Swing)** que consome duas APIs REST de clima com requisições **HTTP GET**:
+
+- **Open-Meteo** (https://open-meteo.com): uso gratuito, **sem chave**;
+- **OpenWeatherMap** (https://openweathermap.org): autenticação por **chave de API** (`appid`).
 
 O usuário digita o nome de uma cidade e a aplicação:
 
 1. busca as cidades com esse nome (**Geocoding API**);
 2. mostra o tempo atual e a previsão para 1 a 16 dias (**Forecast API**);
-3. mostra a qualidade do ar atual (**Air Quality API**).
+3. mostra a qualidade do ar atual (**Air Quality API**);
+4. compara com o tempo atual da **OpenWeatherMap** (**Current Weather Data**), se a chave da API tiver sido informada.
 
 A aba **"Requisições HTTP (URL + JSON)"** mostra a URL exata de cada chamada e o JSON que a API devolveu.
 
 ---
 
-## 1. Descrição geral da API REST
+## 1. Descrição geral das APIs REST
+
+### 1.1 Open-Meteo
 
 A **Open-Meteo** é um serviço web aberto de dados meteorológicos. Ela junta modelos numéricos de previsão de vários serviços nacionais de meteorologia (DWD, NOAA, ECMWF, Météo-France etc.). O serviço segue o estilo arquitetural REST:
 
@@ -29,11 +35,37 @@ A **Open-Meteo** é um serviço web aberto de dados meteorológicos. Ela junta m
 
 Documentação oficial: https://open-meteo.com/en/docs
 
+### 1.2 OpenWeatherMap
+
+A **OpenWeatherMap** é um serviço comercial de dados meteorológicos, com plano gratuito. Ela também segue o estilo REST: cada recurso tem uma URI (por exemplo `/data/2.5/weather` para o tempo atual e `/data/2.5/forecast` para a previsão de 5 dias), as consultas usam **GET** com parâmetros na *query string*, a representação padrão é **JSON** (também há XML e HTML com `mode=xml`/`mode=html`) e cada requisição é independente (stateless).
+
+**Autenticação por chave de API:** toda requisição precisa levar a chave da conta no parâmetro de consulta **`appid`**. Sem a chave, ou com uma chave inválida, a API responde **`401 Unauthorized`**:
+
+```json
+{"cod":401, "message": "Invalid API key. Please see https://openweathermap.org/faq#error401 for more info."}
+```
+
+**Como obter a chave:**
+
+1. Crie uma conta gratuita em https://home.openweathermap.org/users/sign_up.
+2. A chave aparece em *My API keys* (https://home.openweathermap.org/api_keys).
+3. Uma chave recém-criada pode levar algumas horas para ser ativada. Até lá, a API responde 401.
+
+**Como informar a chave ao cliente** (a chave **não fica no código nem no repositório**):
+
+- no campo **"Chave OpenWeatherMap"** da interface gráfica; ou
+- na variável de ambiente `OWM_API_KEY` (o campo já vem preenchido com ela); ou
+- na propriedade de sistema `-Dowm.key=SUA_CHAVE` ao rodar o `java`.
+
+Na aba de requisições, o cliente mostra a URL com a chave mascarada (`appid=****`).
+
+Documentação oficial: https://openweathermap.org/current
+
 ---
 
 ## 2. Chamadas do cliente à API
 
-Todas as chamadas estão na classe `br.sd.clima.OpenMeteoClient`. Ela usa `java.net.http.HttpClient` (JDK 11+) e envia o cabeçalho `Accept: application/json`. O JSON é interpretado por um parser próprio (`Json.java`), então o projeto **não tem dependências externas**.
+As chamadas à Open-Meteo estão na classe `br.sd.clima.OpenMeteoClient` e a chamada à OpenWeatherMap está em `br.sd.clima.OpenWeatherMapClient`. As duas usam `java.net.http.HttpClient` (JDK 11+) e envia o cabeçalho `Accept: application/json`. O JSON é interpretado por um parser próprio (`Json.java`), então o projeto **não tem dependências externas**.
 
 ### 2.1 Buscar cidades: `GET /v1/search` (Geocoding API)
 
@@ -193,6 +225,69 @@ GET https://air-quality-api.open-meteo.com/v1/air-quality?latitude=-8.0539&longi
 
 O cliente classifica o índice europeu (EAQI) assim: 0–20 Boa, 20–40 Razoável, 40–60 Moderada, 60–80 Ruim, 80–100 Muito ruim, acima de 100 Extremamente ruim.
 
+### 2.4 Tempo atual na OpenWeatherMap: `GET /data/2.5/weather` (Current Weather Data)
+
+- **Método Java:** `OpenWeatherMapClient.climaAtual(double lat, double lon, String chave)`
+- **URL do recurso:** `https://api.openweathermap.org/data/2.5/weather`
+- **Autenticação:** **chave de API** no parâmetro de consulta `appid` (obrigatório)
+- **Parâmetros usados:**
+
+| Parâmetro | Valor enviado | Significado |
+|---|---|---|
+| `lat`, `lon` | coordenadas da cidade escolhida (vindas da Geocoding API da Open-Meteo) | Local da consulta |
+| `units` | `metric` | Temperatura em °C (o padrão seria Kelvin). O vento continua em m/s. |
+| `lang` | `pt_br` | Descrição do tempo em português |
+| `appid` | a chave da conta | **Autenticação** |
+
+**Exemplo de requisição:**
+
+```
+GET https://api.openweathermap.org/data/2.5/weather?lat=-8.0539&lon=-34.8811&units=metric&lang=pt_br&appid=SUA_CHAVE
+Accept: application/json
+```
+
+**Exemplo de representação (resposta `200 OK`).** Exemplo da documentação oficial (cidade de Zocca, Itália), com as temperaturas convertidas para `units=metric` e a descrição em `lang=pt_br`:
+
+```json
+{
+  "coord": { "lon": 10.99, "lat": 44.34 },
+  "weather": [
+    { "id": 501, "main": "Rain", "description": "chuva moderada", "icon": "10d" }
+  ],
+  "base": "stations",
+  "main": {
+    "temp": 25.33,
+    "feels_like": 25.59,
+    "temp_min": 24.41,
+    "temp_max": 26.9,
+    "pressure": 1015,
+    "humidity": 64,
+    "sea_level": 1015,
+    "grnd_level": 933
+  },
+  "visibility": 10000,
+  "wind": { "speed": 0.62, "deg": 349, "gust": 1.18 },
+  "rain": { "1h": 3.16 },
+  "clouds": { "all": 100 },
+  "dt": 1661870592,
+  "sys": { "type": 2, "id": 2075663, "country": "IT", "sunrise": 1661834187, "sunset": 1661882248 },
+  "timezone": 7200,
+  "id": 3163858,
+  "name": "Zocca",
+  "cod": 200
+}
+```
+
+O cliente usa `name`, `sys.country`, `weather[0].description`, `main.temp`, `main.feels_like`, `main.temp_min`, `main.temp_max`, `main.humidity`, `main.pressure` (hPa), `wind.speed` (m/s, que o cliente converte para km/h), `clouds.all` (%) e `dt` (horário da medição, Unix UTC).
+
+**Exemplo de erro (`401 Unauthorized`)**, com chave inválida ou ausente:
+
+```json
+{"cod":401, "message": "Invalid API key. Please see https://openweathermap.org/faq#error401 for more info."}
+```
+
+O cliente lê o campo `message` e o mostra na tela. Se nenhuma chave for informada, a chamada não é feita e a tela pede a chave.
+
 ---
 
 ## 3. Estrutura do projeto
@@ -203,11 +298,12 @@ ClienteClimaREST/
 ├── dist/ClienteClimaREST.jar        # jar executável pronto
 └── src/main/java/br/sd/clima/
     ├── ClimaApp.java                # interface gráfica Swing + modo texto (main)
-    ├── OpenMeteoClient.java         # chamadas GET à API REST e modelos (records)
+    ├── OpenMeteoClient.java         # chamadas GET à Open-Meteo e modelos (records)
+    ├── OpenWeatherMapClient.java    # chamada GET à OpenWeatherMap com chave (appid)
     └── Json.java                    # parser JSON mínimo, sem dependências
 ```
 
-Requisitos: **JDK 17 ou superior** e acesso à internet.
+Requisitos: **JDK 17 ou superior**, acesso à internet e, para a parte da OpenWeatherMap, uma chave de API gratuita (ver seção 1.2).
 
 ---
 
@@ -221,11 +317,20 @@ java -jar dist/ClienteClimaREST.jar
 
 (No Windows também dá para dar dois cliques no arquivo `.jar`.)
 
+Para já abrir com a chave da OpenWeatherMap preenchida:
+
+```bash
+java -Dowm.key=SUA_CHAVE -jar dist/ClienteClimaREST.jar
+# ou
+export OWM_API_KEY=SUA_CHAVE        # Windows (cmd): set OWM_API_KEY=SUA_CHAVE
+java -jar dist/ClienteClimaREST.jar
+```
+
 ### 4.2 Abrir e executar no NetBeans
 
 1. Clone o repositório: `git clone https://github.com/CesarHPMP/ClienteClimaREST.git`. Pelo NetBeans: *Team → Git → Clone*.
 2. *File → Open Project* e selecione a pasta `ClienteClimaREST`. O NetBeans reconhece o `pom.xml` como projeto Maven.
-3. *Run → Run Project* (F6). A classe principal `br.sd.clima.ClimaApp` já está configurada.
+3. *Run → Run Project* (F6). A classe principal `br.sd.clima.ClimaApp` já está configurada. A chave da OpenWeatherMap pode ser digitada na própria tela.
 4. *Run → Clean and Build Project* (Shift+F11) gera `target/ClienteClimaREST-1.0.jar`, que é executável com `java -jar target/ClienteClimaREST-1.0.jar`.
 
 Sem NetBeans, com Maven instalado: `mvn package` e depois `java -jar target/ClienteClimaREST-1.0.jar`.
@@ -234,14 +339,17 @@ Sem NetBeans, com Maven instalado: `mvn package` e depois `java -jar target/Clie
 
 | Passo | Ação | Resultado esperado |
 |---|---|---|
-| 1 | Abrir a aplicação | Janela "Cliente REST - Open-Meteo (Clima)" com o campo de busca preenchido com "Recife". |
+| 1 | Abrir a aplicação | Janela "Cliente REST - Open-Meteo + OpenWeatherMap (Clima)" com o campo de busca preenchido com "Recife". |
 | 2 | Clicar em **Buscar cidade** (ou Enter) | A lista mostra as cidades encontradas, por exemplo "Recife, Pernambuco - Brasil (-8.0539, -34.8811)". A barra de status mostra "N cidade(s) encontrada(s)". |
 | 3 | Abrir a aba **Requisições HTTP** | Aparecem a URL `https://geocoding-api.open-meteo.com/v1/search?name=Recife...` e o JSON da resposta. |
 | 4 | Voltar à aba **Clima**, escolher a cidade e clicar em **Consultar clima** (ou dar dois cliques na cidade) | Aparecem a temperatura atual, a condição do tempo, a sensação térmica, a umidade, o vento, a qualidade do ar e uma tabela com a previsão de 7 dias. |
 | 5 | Mudar **Dias de previsão** para 14 e consultar de novo | A tabela passa a ter 14 linhas. |
 | 6 | Abrir a aba **Requisições HTTP** | Aparecem as URLs e os JSONs das chamadas `/v1/forecast` e `/v1/air-quality`. |
-| 7 | Buscar um nome inexistente (por exemplo "xyzxyzxyz") | A lista fica vazia e o status mostra "0 cidade(s) encontrada(s)". |
-| 8 | Desligar a internet e buscar | Uma janela de erro mostra a falha de conexão e a aplicação continua funcionando. |
+| 7a | Sem chave no campo **Chave OpenWeatherMap**, clicar em **Consultar clima** | A linha da OpenWeatherMap mostra "informe a chave da API para comparar". Os dados da Open-Meteo aparecem normalmente. |
+| 7b | Digitar uma chave inválida (por exemplo "abc") e consultar | A linha da OpenWeatherMap mostra "HTTP 401: Invalid API key...". |
+| 7c | Digitar a chave válida e consultar | A linha mostra, por exemplo, "OpenWeatherMap (Recife): 27.5 °C, Nuvens dispersas, sensação ..., umidade ..., vento ... km/h, pressão ... hPa". Na aba **Requisições HTTP** aparece a URL com `appid=****` e o JSON da resposta. |
+| 8 | Buscar um nome inexistente (por exemplo "xyzxyzxyz") | A lista fica vazia e o status mostra "0 cidade(s) encontrada(s)". |
+| 9 | Desligar a internet e buscar | Uma janela de erro mostra a falha de conexão e a aplicação continua funcionando. |
 
 ### 4.4 Teste em modo texto (sem interface gráfica)
 
@@ -266,7 +374,12 @@ GET https://api.open-meteo.com/v1/forecast -> São Paulo
 
 GET https://air-quality-api.open-meteo.com/v1/air-quality -> São Paulo
   EAQI 33 (Razoável), PM10 14.1, PM2.5 11.1
+
+GET https://api.openweathermap.org/data/2.5/weather -> São Paulo
+  (pulada: defina a variável OWM_API_KEY ou use -Dowm.key=CHAVE)
 ```
+
+Com a chave: `java -Dowm.key=SUA_CHAVE -jar dist/ClienteClimaREST.jar --cli São Paulo`. A última linha passa a mostrar os dados da OpenWeatherMap.
 
 ### 4.5 Conferir a API direto (opcional)
 
@@ -275,4 +388,5 @@ Para comparar com o que o cliente mostra, abra no navegador ou chame com `curl`:
 ```bash
 curl "https://geocoding-api.open-meteo.com/v1/search?name=Recife&count=1&language=pt"
 curl "https://api.open-meteo.com/v1/forecast?latitude=-8.05&longitude=-34.88&current=temperature_2m&timezone=auto"
+curl "https://api.openweathermap.org/data/2.5/weather?lat=-8.05&lon=-34.88&units=metric&lang=pt_br&appid=SUA_CHAVE"
 ```
